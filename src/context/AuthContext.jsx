@@ -1,15 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
+import api from '../lib/api';
 
 const AuthContext = createContext(null);
-
-// Mock company data — TODO: wire to GET /api/v1/companies/:id
-const MOCK_COMPANY = {
-  id: 'comp_01J8XKZFP7MQ9WN3RTBV6DCEH2',
-  name: 'Al-Noor Enterprises',
-  role: 'admin',
-  apiKey: 'sk-noor-a3f8d2c1b9e74a0f8d3c1b9e74a0f8d3',
-  tokenBudget: { monthly: 5000000, used: 3120000, resetsOn: '2026-04-01' },
-};
 
 export function AuthProvider({ children }) {
   const [isAuthenticated, setIsAuthenticated] = useState(false);
@@ -20,33 +12,55 @@ export function AuthProvider({ children }) {
     const token = localStorage.getItem('auth_token');
     if (token) {
       setIsAuthenticated(true);
-      setCompany(MOCK_COMPANY);
+      // Company data will be fetched from API once that endpoint is wired
+      // For now restore a minimal stub so dashboard renders
+      const saved = localStorage.getItem('auth_company');
+      if (saved) {
+        try { setCompany(JSON.parse(saved)); } catch { /* ignore */ }
+      }
     }
     setLoading(false);
   }, []);
 
   const login = async (email, password) => {
-    // TODO: POST /api/v1/auth/login
-    // Mock login — accept any credentials for demo
-    await new Promise((r) => setTimeout(r, 1000));
-    if (email && password) {
-      const token = 'mock_token_' + Date.now();
-      localStorage.setItem('auth_token', token);
-      setIsAuthenticated(true);
-      setCompany(MOCK_COMPANY);
-      return true;
-    }
-    return false;
+    // POST /api/auth/login — username field maps to the email input
+    const response = await api.post('/api/auth/login', {
+      Username: email,
+      Password: password,
+    });
+
+    const { accessToken } = response.data?.data ?? response.data;
+    if (!accessToken) return false;
+
+    localStorage.setItem('auth_token', accessToken);
+
+    const companyData = {
+      id: null,
+      name: 'Admin',
+      role: 'admin',
+      apiKey: null,
+      tokenBudget: null,
+    };
+    localStorage.setItem('auth_company', JSON.stringify(companyData));
+
+    setIsAuthenticated(true);
+    setCompany(companyData);
+    return true;
   };
 
   const logout = () => {
     localStorage.removeItem('auth_token');
+    localStorage.removeItem('auth_company');
     setIsAuthenticated(false);
     setCompany(null);
   };
 
   const updateCompany = (updates) => {
-    setCompany((prev) => ({ ...prev, ...updates }));
+    setCompany((prev) => {
+      const updated = { ...prev, ...updates };
+      localStorage.setItem('auth_company', JSON.stringify(updated));
+      return updated;
+    });
   };
 
   return (
