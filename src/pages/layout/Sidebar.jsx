@@ -1,6 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom';
 import {
-  LayoutDashboard, Bot, MessageSquare, Brain, Settings, LogOut, X,
+  LayoutDashboard, Bot, MessageSquare, Brain, Settings, LogOut, X, Terminal,
 } from 'lucide-react';
 import { useLanguage } from '../../context/LanguageContext';
 import { useAuth } from '../../context/AuthContext';
@@ -10,6 +10,7 @@ const NAV_ITEMS = [
   { key: 'agents',    icon: Bot,             route: '/dashboard/agents' },
   { key: 'conversations', icon: MessageSquare, route: '/dashboard/conversations' },
   { key: 'memory',    icon: Brain,           route: '/dashboard/memory' },
+  { key: 'claudeCode', icon: Terminal,        route: '/dashboard/claude-code' },
   { key: 'settings',  icon: Settings,        route: '/dashboard/settings' },
 ];
 

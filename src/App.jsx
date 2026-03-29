@@ -11,6 +11,7 @@ import ConversationsPage from './pages/ConversationsPage';
 import ConversationDetailPage from './pages/ConversationDetailPage';
 import MemoryPage from './pages/MemoryPage';
 import SettingsPage from './pages/SettingsPage';
+import ClaudeCodePage from './pages/ClaudeCodePage';
 
 function ProtectedRoutes() {
   const { isAuthenticated, loading } = useAuth();
@@ -27,6 +28,7 @@ function ProtectedRoutes() {
         <Route path="/dashboard/conversations/:id" element={<ConversationDetailPage />} />
         <Route path="/dashboard/memory" element={<MemoryPage />} />
         <Route path="/dashboard/settings" element={<SettingsPage />} />
+        <Route path="/dashboard/claude-code" element={<ClaudeCodePage />} />
         <Route path="*" element={<Navigate to="/dashboard" replace />} />
       </Routes>
     </DashboardLayout>
