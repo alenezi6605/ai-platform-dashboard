@@ -1,9 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
-import { Terminal as TerminalIcon, Plus, Trash2, RefreshCw, Monitor, Wifi, WifiOff } from 'lucide-react';
+import { Terminal as TerminalIcon, Plus, Trash2, RefreshCw, Monitor, Wifi, WifiOff, ArrowLeft, Menu } from 'lucide-react';
 import { useLanguage } from '../context/LanguageContext';
 
-const CLAUDE_WEB_BASE = 'http://13.232.3.198:4830';
-const CLAUDE_WS_BASE = 'ws://13.232.3.198:4830';
+// Use relative paths — nginx proxies /claude-web-api/ to claude-web service
+const CLAUDE_WEB_BASE = '/claude-web-api';
+const CLAUDE_WS_BASE = `${window.location.protocol === 'https:' ? 'wss:' : 'ws:'}//${window.location.host}/claude-web-ws`;
 
 export default function ClaudeCodePage() {
   const { t, isRTL } = useLanguage();
@@ -16,10 +17,21 @@ export default function ClaudeCodePage() {
   const [newSessionName, setNewSessionName] = useState('');
   const [showCreateModal, setShowCreateModal] = useState(false);
 
+  const [isMobile, setIsMobile] = useState(window.innerWidth <= 768);
+  const [showSidebar, setShowSidebar] = useState(true);
+
   const terminalRef = useRef(null);
   const wsRef = useRef(null);
   const termRef = useRef(null);
   const fitAddonRef = useRef(null);
+
+  // Responsive breakpoint listener
+  useEffect(() => {
+    const mq = window.matchMedia('(max-width: 768px)');
+    const handler = (e) => setIsMobile(e.matches);
+    mq.addEventListener('change', handler);
+    return () => mq.removeEventListener('change', handler);
+  }, []);
 
   // Fetch sessions
   const fetchSessions = useCallback(async () => {
@@ -54,10 +66,11 @@ export default function ClaudeCodePage() {
     // Import xterm CSS
     await import('@xterm/xterm/css/xterm.css');
 
+    const mobileFontSize = window.innerWidth <= 768 ? 15 : 13;
     const term = new xtermModule.Terminal({
       cursorBlink: true,
       cursorStyle: 'bar',
-      fontSize: 13,
+      fontSize: mobileFontSize,
       fontFamily: "'JetBrains Mono', 'Fira Code', 'Cascadia Code', Menlo, Monaco, 'Courier New', monospace",
       lineHeight: 1.4,
       theme: {
@@ -112,6 +125,7 @@ export default function ClaudeCodePage() {
 
     setActiveSession(sessionName);
     setConnected(false);
+    if (isMobile) setShowSidebar(false);
 
     const term = await loadXterm();
 
@@ -190,7 +204,8 @@ export default function ClaudeCodePage() {
     }
     setActiveSession(null);
     setConnected(false);
-  }, []);
+    if (isMobile) setShowSidebar(true);
+  }, [isMobile]);
 
   // Create session
   const createSession = async () => {
@@ -262,54 +277,74 @@ export default function ClaudeCodePage() {
     }
   };
 
+  // On mobile: show sidebar when no active session or showSidebar is true
+  // On desktop: always show both
+  const sidebarVisible = isMobile ? showSidebar : true;
+  const terminalVisible = isMobile ? !showSidebar : true;
+
   return (
     <div className="page-body" style={{ display: 'flex', flexDirection: 'column', height: '100%', padding: 0, overflow: 'hidden' }}>
       {/* Header */}
       <div style={{
-        padding: '20px 28px 16px',
+        padding: isMobile ? '14px 16px 12px' : '20px 28px 16px',
         borderBottom: '1px solid var(--border)',
         background: 'var(--surface)',
         flexShrink: 0,
       }}>
-        <div className="section-label">
-          <span>CLAUDE CODE</span>
-        </div>
-        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 12 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-            <h1 style={{ fontSize: 22, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
+        {!isMobile && (
+          <div className="section-label">
+            <span>CLAUDE CODE</span>
+          </div>
+        )}
+        <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: isMobile ? 8 : 12 }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 8 : 12 }}>
+            {isMobile && activeSession && !showSidebar && (
+              <button
+                className="btn btn--ghost btn--sm"
+                onClick={() => { disconnect(); setShowSidebar(true); }}
+                style={{ padding: '6px', minWidth: 'unset' }}
+              >
+                <ArrowLeft size={18} strokeWidth={2} />
+              </button>
+            )}
+            <h1 style={{ fontSize: isMobile ? 17 : 22, fontWeight: 800, letterSpacing: '-0.02em', color: 'var(--text-primary)' }}>
               Terminal
             </h1>
             {activeSession && (
               <div style={{
                 display: 'flex',
                 alignItems: 'center',
-                gap: 6,
-                padding: '4px 12px',
+                gap: 4,
+                padding: isMobile ? '3px 8px' : '4px 12px',
                 borderRadius: 'var(--radius-full)',
                 background: connected ? 'var(--green-bg)' : 'var(--amber-bg)',
-                fontSize: 11,
+                fontSize: isMobile ? 10 : 11,
                 fontWeight: 600,
               }}>
                 {connected ? (
-                  <Wifi size={12} color="var(--green)" />
+                  <Wifi size={isMobile ? 10 : 12} color="var(--green)" />
                 ) : (
-                  <WifiOff size={12} color="var(--amber)" />
+                  <WifiOff size={isMobile ? 10 : 12} color="var(--amber)" />
                 )}
                 <span style={{ color: connected ? 'var(--green)' : 'var(--amber)' }}>
-                  {connected ? 'Connected' : 'Disconnected'}
+                  {connected ? 'Live' : 'Off'}
                 </span>
               </div>
             )}
           </div>
           <div style={{ display: 'flex', gap: 8 }}>
-            <button className="btn btn--ghost btn--sm" onClick={fetchSessions} title="Refresh sessions">
-              <RefreshCw size={14} strokeWidth={1.75} />
-              Refresh
-            </button>
-            <button className="btn btn--primary btn--sm" onClick={() => setShowCreateModal(true)}>
-              <Plus size={14} strokeWidth={1.75} />
-              New Session
-            </button>
+            {(!isMobile || showSidebar) && (
+              <>
+                <button className="btn btn--ghost btn--sm" onClick={fetchSessions} title="Refresh sessions" style={isMobile ? { padding: '6px 10px' } : {}}>
+                  <RefreshCw size={14} strokeWidth={1.75} />
+                  {!isMobile && 'Refresh'}
+                </button>
+                <button className="btn btn--primary btn--sm" onClick={() => setShowCreateModal(true)} style={isMobile ? { padding: '6px 10px' } : {}}>
+                  <Plus size={14} strokeWidth={1.75} />
+                  {isMobile ? 'New' : 'New Session'}
+                </button>
+              </>
+            )}
           </div>
         </div>
       </div>
@@ -317,160 +352,164 @@ export default function ClaudeCodePage() {
       {/* Body: sessions list + terminal */}
       <div style={{ flex: 1, display: 'flex', overflow: 'hidden' }}>
         {/* Sessions sidebar */}
-        <div style={{
-          width: 260,
-          flexShrink: 0,
-          borderRight: isRTL ? 'none' : '1px solid var(--border)',
-          borderLeft: isRTL ? '1px solid var(--border)' : 'none',
-          background: 'var(--surface)',
-          display: 'flex',
-          flexDirection: 'column',
-          overflow: 'hidden',
-        }}>
-          <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border-light)' }}>
-            <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--gold)' }}>
-              Sessions
-            </span>
+        {sidebarVisible && (
+          <div style={{
+            width: isMobile ? '100%' : 260,
+            flexShrink: 0,
+            borderRight: isMobile ? 'none' : (isRTL ? 'none' : '1px solid var(--border)'),
+            borderLeft: isMobile ? 'none' : (isRTL ? '1px solid var(--border)' : 'none'),
+            background: 'var(--surface)',
+            display: 'flex',
+            flexDirection: 'column',
+            overflow: 'hidden',
+          }}>
+            <div style={{ padding: '14px 16px', borderBottom: '1px solid var(--border-light)' }}>
+              <span style={{ fontSize: 11, fontWeight: 700, letterSpacing: '0.1em', textTransform: 'uppercase', color: 'var(--gold)' }}>
+                Sessions
+              </span>
+            </div>
+            <div style={{ flex: 1, overflowY: 'auto', padding: '8px' }}>
+              {loading ? (
+                <div style={{ padding: 16, textAlign: 'center', color: 'var(--text-light)', fontSize: 13 }}>
+                  Loading...
+                </div>
+              ) : sessions.length === 0 ? (
+                <div style={{ padding: 16, textAlign: 'center' }}>
+                  <TerminalIcon size={32} color="var(--text-light)" strokeWidth={1} style={{ marginBottom: 8 }} />
+                  <p style={{ fontSize: 13, color: 'var(--text-light)', marginBottom: 12 }}>No sessions found</p>
+                  <button className="btn btn--primary btn--sm" onClick={() => setShowCreateModal(true)}>
+                    <Plus size={12} /> Create
+                  </button>
+                </div>
+              ) : (
+                sessions.map((s) => (
+                  <div
+                    key={s.name}
+                    onClick={() => connectToSession(s.name)}
+                    style={{
+                      display: 'flex',
+                      alignItems: 'center',
+                      gap: 10,
+                      padding: isMobile ? '14px 14px' : '10px 12px',
+                      borderRadius: 'var(--radius-md)',
+                      cursor: 'pointer',
+                      background: activeSession === s.name ? 'var(--gold-tint)' : 'transparent',
+                      borderLeft: !isRTL && activeSession === s.name ? '3px solid var(--gold)' : !isRTL ? '3px solid transparent' : 'none',
+                      borderRight: isRTL && activeSession === s.name ? '3px solid var(--gold)' : isRTL ? '3px solid transparent' : 'none',
+                      marginBottom: isMobile ? 4 : 2,
+                      transition: 'background 0.15s ease',
+                    }}
+                    onMouseEnter={(e) => {
+                      if (activeSession !== s.name) e.currentTarget.style.background = 'var(--neutral-light)';
+                    }}
+                    onMouseLeave={(e) => {
+                      if (activeSession !== s.name) e.currentTarget.style.background = 'transparent';
+                    }}
+                  >
+                    <div style={{
+                      width: isMobile ? 10 : 8, height: isMobile ? 10 : 8, borderRadius: '50%',
+                      background: s.attached ? 'var(--green)' : 'var(--gold)',
+                      flexShrink: 0,
+                      boxShadow: s.attached ? '0 0 6px rgba(42,158,106,0.4)' : 'none',
+                    }} />
+                    <div style={{ flex: 1, minWidth: 0 }}>
+                      <div className="truncate" style={{
+                        fontSize: isMobile ? 15 : 13,
+                        fontWeight: activeSession === s.name ? 600 : 500,
+                        color: activeSession === s.name ? 'var(--gold)' : 'var(--text-primary)',
+                      }}>
+                        {s.name}
+                      </div>
+                      <div style={{ fontSize: isMobile ? 12 : 11, color: 'var(--text-light)' }}>
+                        {s.windows} window{s.windows !== 1 ? 's' : ''}
+                      </div>
+                    </div>
+                    <button
+                      onClick={(e) => { e.stopPropagation(); deleteSession(s.name); }}
+                      style={{
+                        width: isMobile ? 36 : 24, height: isMobile ? 36 : 24, display: 'flex', alignItems: 'center', justifyContent: 'center',
+                        borderRadius: 'var(--radius-sm)', color: 'var(--text-light)',
+                        opacity: isMobile ? 0.6 : 0.4, transition: 'opacity 0.15s',
+                      }}
+                      onMouseEnter={(e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--red)'; }}
+                      onMouseLeave={(e) => { e.currentTarget.style.opacity = isMobile ? '0.6' : '0.4'; e.currentTarget.style.color = 'var(--text-light)'; }}
+                      title="Delete session"
+                    >
+                      <Trash2 size={isMobile ? 16 : 13} strokeWidth={1.75} />
+                    </button>
+                  </div>
+                ))
+              )}
+            </div>
           </div>
-          <div style={{ flex: 1, overflowY: 'auto', padding: '8px' }}>
-            {loading ? (
-              <div style={{ padding: 16, textAlign: 'center', color: 'var(--text-light)', fontSize: 13 }}>
-                Loading...
-              </div>
-            ) : sessions.length === 0 ? (
-              <div style={{ padding: 16, textAlign: 'center' }}>
-                <TerminalIcon size={32} color="var(--text-light)" strokeWidth={1} style={{ marginBottom: 8 }} />
-                <p style={{ fontSize: 13, color: 'var(--text-light)', marginBottom: 12 }}>No sessions found</p>
-                <button className="btn btn--primary btn--sm" onClick={() => setShowCreateModal(true)}>
-                  <Plus size={12} /> Create
+        )}
+
+        {/* Terminal area */}
+        {terminalVisible && (
+          <div style={{ flex: 1, background: '#0E0E0E', position: 'relative', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
+            {!activeSession ? (
+              // Empty state
+              <div style={{
+                flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
+                gap: 16, padding: 32,
+              }}>
+                <div style={{
+                  width: 72, height: 72, borderRadius: 'var(--radius-xl)', background: 'rgba(193,155,77,0.08)',
+                  display: 'flex', alignItems: 'center', justifyContent: 'center',
+                }}>
+                  <Monitor size={32} color="#C19B4D" strokeWidth={1.25} />
+                </div>
+                <div style={{ textAlign: 'center' }}>
+                  <p style={{ fontSize: 16, fontWeight: 600, color: '#FAFAF8', marginBottom: 6 }}>
+                    No active session
+                  </p>
+                  <p style={{ fontSize: 13, color: '#6B6B6B', maxWidth: 320, lineHeight: 1.6 }}>
+                    Select a session from the sidebar to connect, or create a new one to start a Claude Code terminal.
+                  </p>
+                </div>
+                <button className="btn btn--primary" onClick={() => setShowCreateModal(true)} style={{ marginTop: 8 }}>
+                  <Plus size={14} strokeWidth={1.75} />
+                  New Session
                 </button>
               </div>
             ) : (
-              sessions.map((s) => (
-                <div
-                  key={s.name}
-                  onClick={() => connectToSession(s.name)}
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 10,
-                    padding: '10px 12px',
-                    borderRadius: 'var(--radius-md)',
-                    cursor: 'pointer',
-                    background: activeSession === s.name ? 'var(--gold-tint)' : 'transparent',
-                    borderLeft: !isRTL && activeSession === s.name ? '3px solid var(--gold)' : !isRTL ? '3px solid transparent' : 'none',
-                    borderRight: isRTL && activeSession === s.name ? '3px solid var(--gold)' : isRTL ? '3px solid transparent' : 'none',
-                    marginBottom: 2,
-                    transition: 'background 0.15s ease',
-                  }}
-                  onMouseEnter={(e) => {
-                    if (activeSession !== s.name) e.currentTarget.style.background = 'var(--neutral-light)';
-                  }}
-                  onMouseLeave={(e) => {
-                    if (activeSession !== s.name) e.currentTarget.style.background = 'transparent';
-                  }}
-                >
+              <>
+                {/* Session tab bar */}
+                <div style={{
+                  height: isMobile ? 40 : 36, flexShrink: 0, display: 'flex', alignItems: 'center',
+                  padding: '0 12px', background: '#1A1A1A', borderBottom: '1px solid #2A2A2A',
+                  gap: 8,
+                }}>
                   <div style={{
-                    width: 8, height: 8, borderRadius: '50%',
-                    background: s.attached ? 'var(--green)' : 'var(--gold)',
-                    flexShrink: 0,
-                    boxShadow: s.attached ? '0 0 6px rgba(42,158,106,0.4)' : 'none',
-                  }} />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="truncate" style={{
-                      fontSize: 13,
-                      fontWeight: activeSession === s.name ? 600 : 500,
-                      color: activeSession === s.name ? 'var(--gold)' : 'var(--text-primary)',
-                    }}>
-                      {s.name}
-                    </div>
-                    <div style={{ fontSize: 11, color: 'var(--text-light)' }}>
-                      {s.windows} window{s.windows !== 1 ? 's' : ''}
-                    </div>
+                    display: 'flex', alignItems: 'center', gap: 6,
+                    padding: isMobile ? '5px 10px' : '4px 12px', borderRadius: 'var(--radius-sm)',
+                    background: '#2A2A2A', fontSize: isMobile ? 13 : 12, color: '#C19B4D', fontWeight: 600,
+                  }}>
+                    <TerminalIcon size={12} />
+                    {activeSession}
                   </div>
+                  <div style={{ flex: 1 }} />
                   <button
-                    onClick={(e) => { e.stopPropagation(); deleteSession(s.name); }}
+                    onClick={disconnect}
                     style={{
-                      width: 24, height: 24, display: 'flex', alignItems: 'center', justifyContent: 'center',
-                      borderRadius: 'var(--radius-sm)', color: 'var(--text-light)',
-                      opacity: 0.4, transition: 'opacity 0.15s',
+                      fontSize: isMobile ? 12 : 11, color: '#6B6B6B', padding: isMobile ? '4px 12px' : '2px 8px',
+                      borderRadius: 'var(--radius-sm)',
                     }}
-                    onMouseEnter={(e) => { e.currentTarget.style.opacity = '1'; e.currentTarget.style.color = 'var(--red)'; }}
-                    onMouseLeave={(e) => { e.currentTarget.style.opacity = '0.4'; e.currentTarget.style.color = 'var(--text-light)'; }}
-                    title="Delete session"
+                    onMouseEnter={(e) => { e.currentTarget.style.color = '#FAFAF8'; e.currentTarget.style.background = '#2A2A2A'; }}
+                    onMouseLeave={(e) => { e.currentTarget.style.color = '#6B6B6B'; e.currentTarget.style.background = 'transparent'; }}
                   >
-                    <Trash2 size={13} strokeWidth={1.75} />
+                    Disconnect
                   </button>
                 </div>
-              ))
+                {/* xterm container */}
+                <div
+                  ref={terminalRef}
+                  style={{ flex: 1, padding: '4px 0 0 4px', overflow: 'hidden' }}
+                />
+              </>
             )}
           </div>
-        </div>
-
-        {/* Terminal area */}
-        <div style={{ flex: 1, background: '#0E0E0E', position: 'relative', display: 'flex', flexDirection: 'column', overflow: 'hidden' }}>
-          {!activeSession ? (
-            // Empty state
-            <div style={{
-              flex: 1, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center',
-              gap: 16, padding: 32,
-            }}>
-              <div style={{
-                width: 72, height: 72, borderRadius: 'var(--radius-xl)', background: 'rgba(193,155,77,0.08)',
-                display: 'flex', alignItems: 'center', justifyContent: 'center',
-              }}>
-                <Monitor size={32} color="#C19B4D" strokeWidth={1.25} />
-              </div>
-              <div style={{ textAlign: 'center' }}>
-                <p style={{ fontSize: 16, fontWeight: 600, color: '#FAFAF8', marginBottom: 6 }}>
-                  No active session
-                </p>
-                <p style={{ fontSize: 13, color: '#6B6B6B', maxWidth: 320, lineHeight: 1.6 }}>
-                  Select a session from the sidebar to connect, or create a new one to start a Claude Code terminal.
-                </p>
-              </div>
-              <button className="btn btn--primary" onClick={() => setShowCreateModal(true)} style={{ marginTop: 8 }}>
-                <Plus size={14} strokeWidth={1.75} />
-                New Session
-              </button>
-            </div>
-          ) : (
-            <>
-              {/* Session tab bar */}
-              <div style={{
-                height: 36, flexShrink: 0, display: 'flex', alignItems: 'center',
-                padding: '0 12px', background: '#1A1A1A', borderBottom: '1px solid #2A2A2A',
-                gap: 8,
-              }}>
-                <div style={{
-                  display: 'flex', alignItems: 'center', gap: 6,
-                  padding: '4px 12px', borderRadius: 'var(--radius-sm)',
-                  background: '#2A2A2A', fontSize: 12, color: '#C19B4D', fontWeight: 600,
-                }}>
-                  <TerminalIcon size={12} />
-                  {activeSession}
-                </div>
-                <div style={{ flex: 1 }} />
-                <button
-                  onClick={disconnect}
-                  style={{
-                    fontSize: 11, color: '#6B6B6B', padding: '2px 8px',
-                    borderRadius: 'var(--radius-sm)',
-                  }}
-                  onMouseEnter={(e) => { e.currentTarget.style.color = '#FAFAF8'; e.currentTarget.style.background = '#2A2A2A'; }}
-                  onMouseLeave={(e) => { e.currentTarget.style.color = '#6B6B6B'; e.currentTarget.style.background = 'transparent'; }}
-                >
-                  Disconnect
-                </button>
-              </div>
-              {/* xterm container */}
-              <div
-                ref={terminalRef}
-                style={{ flex: 1, padding: '4px 0 0 4px', overflow: 'hidden' }}
-              />
-            </>
-          )}
-        </div>
+        )}
       </div>
 
       {/* Error toast */}
@@ -493,7 +532,8 @@ export default function ClaudeCodePage() {
           <div className="overlay" onClick={() => setShowCreateModal(false)} style={{ zIndex: 200 }} />
           <div style={{
             position: 'fixed', top: '50%', left: '50%', transform: 'translate(-50%, -50%)',
-            width: 400, background: 'var(--surface)', borderRadius: 'var(--radius-2xl)',
+            width: isMobile ? 'calc(100% - 32px)' : 400, maxWidth: 400,
+            background: 'var(--surface)', borderRadius: 'var(--radius-2xl)',
             border: '1px solid var(--border)', padding: 32, zIndex: 210,
             boxShadow: 'var(--shadow-xl)',
           }}>
